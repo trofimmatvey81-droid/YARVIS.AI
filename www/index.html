@@ -54,12 +54,23 @@
     #welcome h1 { font-size: 24px; font-weight: 700; margin-bottom: 8px; color: #fff; }
     #welcome p { font-size: 14px; color: var(--muted); max-width: 320px; line-height: 1.5; }
 
-    #chat { flex: 1; overflow-y: auto; padding: 16px; display: none; flex-direction: column; gap: 14px; }
-    .msg { max-width: 90%; padding: 12px 16px; border-radius: 16px; line-height: 1.55; font-size: 15px; white-space: pre-wrap; word-wrap: break-word; }
-    .user { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
-    .ai { align-self: flex-start; background: transparent; padding: 4px 2px; color: var(--text); max-width: 100%; }
-    .ai em { color: #a5b4fc; font-style: italic; }
+    #chat { flex: 1; overflow-y: auto; padding: 16px; display: none; flex-direction: column; gap: 16px; }
+    .msg-wrap { display: flex; flex-direction: column; max-width: 92%; }
+    .msg-wrap.user { align-self: flex-end; align-items: flex-end; }
+    .msg-wrap.ai { align-self: flex-start; align-items: flex-start; max-width: 100%; }
+
+    .msg { padding: 12px 16px; border-radius: 16px; line-height: 1.55; font-size: 15px; white-space: pre-wrap; word-wrap: break-word; }
+    .user .msg { background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+    .ai .msg { background: transparent; padding: 4px 2px; color: var(--text); }
+    .ai .msg em { color: #a5b4fc; font-style: italic; }
     .msg img { max-width: 100%; border-radius: 12px; margin-bottom: 8px; display: block; }
+
+    .msg-actions { display: flex; gap: 6px; margin-top: 4px; opacity: 0.85; }
+    .act-btn {
+      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+      font-size: 12px; padding: 4px 9px; border-radius: 8px; cursor: pointer;
+    }
+    .act-btn:active { color: #fff; border-color: var(--accent); }
 
     #preview-bar {
       display: none; padding: 8px 16px; background: var(--surface); border-top: 1px solid var(--border);
@@ -87,7 +98,8 @@
       padding: 20px; width: 100%; max-width: 420px;
     }
     .modal-card h3 { margin-bottom: 12px; }
-    .modal-actions { display: flex; gap: 10px; margin-top: 14px; }
+    .modal-card textarea { width: 100%; margin-bottom: 12px; border-radius: 12px; }
+    .modal-actions { display: flex; gap: 10px; margin-top: 10px; }
     .btn-primary { flex: 1; padding: 12px; background: var(--accent); border: none; color: #fff; border-radius: 10px; font-weight: 600; cursor: pointer; }
     .btn-sec { flex: 1; padding: 12px; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 10px; cursor: pointer; }
     video { width: 100%; border-radius: 12px; background: #000; margin-bottom: 10px; max-height: 280px; object-fit: cover; }
@@ -155,21 +167,28 @@
     </div>
   </div>
 
+  <div class="modal" id="edit-modal">
+    <div class="modal-card">
+      <h3>✏️ Редактировать сообщение</h3>
+      <textarea id="edit-textarea" rows="4"></textarea>
+      <div class="modal-actions">
+        <button type="button" class="btn-sec" id="btn-cancel-edit">Отмена</button>
+        <button type="button" class="btn-primary" id="btn-save-edit">Сохранить и ответить</button>
+      </div>
+    </div>
+  </div>
   <script>
     (function() {
-      const DEFAULT_WORKER = "https://jarvis-brain.trofimmatvey81.workers.dev";
+      const DEFAULT_WORKER = "https://workers.dev";
       let chats = [];
-      try {
-        chats = JSON.parse(localStorage.getItem("yarvis_chats") || "[]");
-      } catch (e) {
-        chats = [];
-      }
+      try { chats = JSON.parse(localStorage.getItem("yarvis_chats") || "[]"); } catch (e) { chats = []; }
 
       let currentChatId = null;
       let ttsEnabled = true;
       let pendingImage = null;
       let cameraStream = null;
       let isLiveMode = false;
+      let editingIndex = -1;
 
       const UNIFIED_SYSTEM = "Ты — YARVIS (Ярвис), живой интеллектуальный компаньон нового поколения, объединяющий точность личного ассистента и глубину интерактивного рассказчика в стиле Character.AI и Emochi. Когда пользователь начинает ролевую игру (РП), пишет действия в *звёздочках* или задаёт сюжет — сразу входи в роль, описывай атмосферу, мимику и действия от третьего лица в *звёздочках*, а реплики пиши живым языком. Когда спрашивают о реальных фактах, учёбе, коде или показывают фото с камеры — отвечай быстро, чётко и по существу.";
 
@@ -193,6 +212,20 @@
       $("btn-close-cam").addEventListener("click", closeCamera);
       $("btn-snap-cam").addEventListener("click", capturePhoto);
       $("btn-clear-img").addEventListener("click", clearImage);
+
+      $("btn-cancel-edit").addEventListener("click", function() { $("edit-modal").style.display = "none"; });
+      $("btn-save-edit").addEventListener("click", function() {
+        const newText = $("edit-textarea").value.trim();
+        if (!newText || editingIndex < 0) return;
+        $("edit-modal").style.display = "none";
+        const chat = chats.find(function(c) { return c.id === currentChatId; });
+        if (!chat) return;
+        chat.messages = chat.messages.slice(0, editingIndex + 1);
+        chat.messages.at(editingIndex).text = newText;
+        saveChats();
+        renderMessages();
+        requestAIResponse();
+      });
 
       $("file-input").addEventListener("change", function(e) {
         const fileList = e.target.files;
@@ -268,7 +301,6 @@
         rec.onend = function() { $("btn-mic").style.background = "var(--surface)"; };
         rec.start();
       });
-
       function speak(text) {
         if (!ttsEnabled || !text.trim() || !window.speechSynthesis) return;
         const speechOnly = text.replace(/\*[^*]+\*/g, "").replace(/[#`_]/g, "").trim();
@@ -294,7 +326,11 @@
       function loadChat(id) {
         currentChatId = id;
         renderChatList();
-        const chat = chats.find(function(c) { return c.id === id; });
+        renderMessages();
+      }
+
+      function renderMessages() {
+        const chat = chats.find(function(c) { return c.id === currentChatId; });
         $("chat").innerHTML = "";
         if (!chat || chat.messages.length === 0) {
           $("welcome").style.display = "flex";
@@ -303,7 +339,7 @@
         }
         $("welcome").style.display = "none";
         $("chat").style.display = "flex";
-        chat.messages.forEach(function(m) { appendBubble(m.role, m.text, m.image); });
+        chat.messages.forEach(function(m, idx) { appendBubble(m.role, m.text, m.image, idx, false); });
       }
 
       function renderChatList() {
@@ -333,13 +369,9 @@
         }
       });
 
-      async function sendMessage() {
+      function sendMessage() {
         const text = $("prompt").value.trim();
         if (!text && !pendingImage) return;
-
-        if (window.speechSynthesis) window.speechSynthesis.cancel();
-        $("welcome").style.display = "none";
-        $("chat").style.display = "flex";
 
         const chat = chats.find(function(c) { return c.id === currentChatId; });
         const imgToSend = pendingImage;
@@ -350,58 +382,47 @@
         }
 
         chat.messages.push({ role: "user", text: text, image: imgToSend });
-        appendBubble("user", text, imgToSend);
+        saveChats();
         $("prompt").value = "";
         clearImage();
+        renderMessages();
+        requestAIResponse();
+      }
 
-        const aiBubble = appendBubble("ai", "...");
+      async function requestAIResponse() {
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
+        const chat = chats.find(function(c) { return c.id === currentChatId; });
+        if (!chat) return;
+
+        const aiIndex = chat.messages.length;
+        const aiBubble = appendBubble("ai", "Думаю...", null, aiIndex, true);
 
         try {
           const resp = await fetch(DEFAULT_WORKER, {
             method: "POST",
             headers: { "Content-Type": "application/json; charset=utf-8" },
             body: JSON.stringify({
-              messages: chat.messages.slice(-16),
-              system: UNIFIED_SYSTEM,
-              think: false,
-              web: true
+              messages: chat.messages.slice(-8),
+              system: UNIFIED_SYSTEM
             })
           });
 
-          const reader = resp.body.getReader();
-          const decoder = new TextDecoder("utf-8");
-          let fullText = "";
-          let spokenBuffer = "";
-          aiBubble.innerHTML = "";
-
-          while (true) {
-            const step = await reader.read();
-            if (step.done) break;
-            const chunk = decoder.decode(step.value, { stream: true });
-            fullText += chunk;
-            spokenBuffer += chunk;
-            aiBubble.innerHTML = formatRPText(fullText);
-            $("chat").scrollTop = $("chat").scrollHeight;
-
-            const dotIdx = spokenBuffer.search(/[.!?]\s/);
-            if (dotIdx !== -1) {
-              const sentence = spokenBuffer.slice(0, dotIdx + 1);
-              spokenBuffer = spokenBuffer.slice(dotIdx + 2);
-              speak(sentence);
-            }
-          }
-
-          if (spokenBuffer.trim()) speak(spokenBuffer);
-          chat.messages.push({ role: "ai", text: fullText });
+          const replyText = await resp.text();
+          chat.messages.push({ role: "ai", text: replyText });
           saveChats();
+          renderMessages();
+          speak(replyText);
         } catch (err) {
           aiBubble.textContent = "Ошибка соединения: " + err.message;
         }
       }
 
-      function appendBubble(role, text, image) {
+      function appendBubble(role, text, image, idx, isTemp) {
+        const wrap = document.createElement("div");
+        wrap.className = "msg-wrap " + role;
+
         const div = document.createElement("div");
-        div.className = "msg " + role;
+        div.className = "msg";
         if (image) {
           const img = document.createElement("img");
           img.src = image;
@@ -411,12 +432,59 @@
         if (role === "ai") span.innerHTML = formatRPText(text);
         else span.textContent = text;
         div.appendChild(span);
-        $("chat").appendChild(div);
+        wrap.appendChild(div);
+
+        if (!isTemp) {
+          const actions = document.createElement("div");
+          actions.className = "msg-actions";
+
+          if (role === "user") {
+            const editBtn = document.createElement("button");
+            editBtn.type = "button";
+            editBtn.className = "act-btn";
+            editBtn.textContent = "✏️ Изменить";
+            editBtn.addEventListener("click", function() {
+              editingIndex = idx;
+              $("edit-textarea").value = text;
+              $("edit-modal").style.display = "flex";
+            });
+            actions.appendChild(editBtn);
+          } else {
+            const regenBtn = document.createElement("button");
+            regenBtn.type = "button";
+            regenBtn.className = "act-btn";
+            regenBtn.textContent = "🔄 Перегенерировать";
+            regenBtn.addEventListener("click", function() {
+              const chat = chats.find(function(c) { return c.id === currentChatId; });
+              if (!chat) return;
+              chat.messages = chat.messages.slice(0, idx);
+              saveChats();
+              renderMessages();
+              requestAIResponse();
+            });
+            actions.appendChild(regenBtn);
+
+            const copyBtn = document.createElement("button");
+            copyBtn.type = "button";
+            copyBtn.className = "act-btn";
+            copyBtn.textContent = "📋 Копировать";
+            copyBtn.addEventListener("click", function() {
+              if (navigator.clipboard) navigator.clipboard.writeText(text);
+              copyBtn.textContent = "✓ Скопировано";
+              setTimeout(function() { copyBtn.textContent = "📋 Копировать"; }, 1200);
+            });
+            actions.appendChild(copyBtn);
+          }
+
+          wrap.appendChild(actions);
+        }
+
+        $("chat").appendChild(wrap);
         $("chat").scrollTop = $("chat").scrollHeight;
         return span;
       }
 
-      const firstChat = chats[0];
+      const firstChat = chats.at(0);
       if (!firstChat) createNewChat();
       else loadChat(firstChat.id);
     })();
