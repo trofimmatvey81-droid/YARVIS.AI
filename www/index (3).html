@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>YARVIS AI</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --sidebar: #13161f;
+      --surface: #1a1e29;
+      --border: #282e3d;
+      --text: #eceef2;
+      --muted: #8b949e;
+      --accent: #4d6bfe;
+      --accent-soft: rgba(77, 107, 254, 0.16);
+      --danger: #e5484d;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { background: var(--bg); color: var(--text); display: flex; height: 100vh; height: 100dvh; overflow: hidden; }
+
+    aside {
+      width: 265px; background: var(--sidebar); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; transition: transform 0.25s ease; z-index: 60;
+    }
+    .side-top { padding: 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+    .brand { font-weight: 800; font-size: 18px; letter-spacing: 0.5px; color: #fff; }
+    .new-chat-btn {
+      margin: 12px 16px; padding: 11px 14px; background: var(--accent-soft); border: 1px solid var(--accent);
+      color: #fff; border-radius: 12px; font-weight: 600; cursor: pointer; text-align: left;
+    }
+    .chat-list { flex: 1; overflow-y: auto; padding: 0 12px; display: flex; flex-direction: column; gap: 4px; }
+    .chat-item {
+      padding: 10px 12px; border-radius: 10px; font-size: 14px; color: var(--muted);
+      cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .chat-item.active { background: var(--surface); color: var(--text); font-weight: 500; }
+    .side-bottom { padding: 12px 16px; border-top: 1px solid var(--border); }
+    .settings-btn {
+      width: 100%; padding: 11px; background: var(--surface); border: 1px solid var(--border);
+      color: var(--text); border-radius: 10px; cursor: pointer; font-size: 14px; text-align: left;
+    }
+
+    main { flex: 1; display: flex; flex-direction: column; width: 100%; position: relative; }
+    header {
+      padding: 12px 16px; background: var(--bg); border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .icon-btn {
+      background: var(--surface); border: 1px solid var(--border); color: var(--text);
+      padding: 8px 12px; border-radius: 10px; cursor: pointer; font-size: 14px;
+    }
+    .icon-btn:active { opacity: 0.7; }
+
+    #welcome {
+      flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center;
+      text-align: center; padding: 24px;
+    }
+    #welcome h1 { font-size: 24px; font-weight: 700; margin-bottom: 10px; color: #fff; }
+    #welcome p { font-size: 14px; color: var(--muted); max-width: 340px; line-height: 1.5; }
+
+    #chat { flex: 1; overflow-y: auto; padding: 16px; display: none; flex-direction: column; gap: 14px; }
+    .msg { max-width: 90%; padding: 12px 16px; border-radius: 16px; line-height: 1.55; font-size: 15px; white-space: pre-wrap; word-wrap: break-word; }
+    .user { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+    .ai { align-self: flex-start; background: transparent; border: none; padding: 4px 2px; color: var(--text); max-width: 100%; }
+    .msg img { max-width: 100%; border-radius: 12px; margin-bottom: 8px; display: block; }
+
+    #preview-bar {
+      display: none; padding: 8px 16px; background: var(--surface); border-top: 1px solid var(--border);
+      align-items: center; gap: 10px;
+    }
+    #preview-img { height: 50px; border-radius: 8px; border: 1px solid var(--border); }
+
+    .modes { display: flex; gap: 8px; padding: 8px 16px 4px; }
+    .chip {
+      padding: 7px 13px; border-radius: 20px; font-size: 13px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--muted); cursor: pointer;
+    }
+    .chip.active { background: var(--accent-soft); border-color: var(--accent); color: #fff; }
+
+    .input-box { padding: 8px 16px 14px; display: flex; gap: 8px; align-items: flex-end; }
+    textarea {
+      flex: 1; background: var(--surface); border: 1px solid var(--border); color: var(--text);
+      border-radius: 18px; padding: 11px 14px; font-size: 15px; resize: none; max-height: 110px; outline: none;
+    }
+    .round-btn {
+      width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 17px; cursor: pointer; flex-shrink: 0;
+    }
+    .send-btn { background: var(--accent); border: none; color: #fff; font-weight: bold; }
+
+    .modal {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+      justify-content: center; align-items: center; padding: 16px; z-index: 100;
+    }
+    .modal-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 20px; width: 100%; max-width: 420px;
+    }
+    .modal-card h3 { margin-bottom: 12px; }
+    .modal-card label { display: block; font-size: 13px; color: var(--muted); margin-top: 10px; }
+    .modal-card input, .modal-card textarea {
+      width: 100%; padding: 10px; margin-top: 6px; background: var(--bg);
+      border: 1px solid var(--border); color: #fff; border-radius: 10px;
+    }
+    .modal-actions { display: flex; gap: 10px; margin-top: 16px; }
+    .btn-primary { flex: 1; padding: 12px; background: var(--accent); border: none; color: #fff; border-radius: 10px; font-weight: 600; cursor: pointer; }
+    .btn-sec { flex: 1; padding: 12px; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 10px; cursor: pointer; }
+    video { width: 100%; border-radius: 12px; background: #000; margin-bottom: 12px; max-height: 280px; object-fit: cover; }
+
+    @media (max-width: 768px) {
+      aside { position: fixed; top: 0; bottom: 0; left: 0; transform: translateX(-100%); }
+      aside.open { transform: translateX(0); }
+    }
+  </style>
+</head>
+<body>
+
+  <aside id="sidebar">
+    <div class="side-top">
+      <span class="brand">YARVIS AI</span>
+      <button type="button" class="icon-btn" id="btn-close-side">✕</button>
+    </div>
+    <button type="button" class="new-chat-btn" id="btn-new-chat">＋ Новый чат</button>
+    <div class="chat-list" id="chat-list"></div>
+    <div class="side-bottom">
+      <button type="button" class="settings-btn" id="btn-open-settings">⚙ Настройки YARVIS</button>
+    </div>
+  </aside>
+
+  <main>
+    <header>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <button type="button" class="icon-btn" id="btn-open-side">☰</button>
+        <span style="font-weight:700;">YARVIS</span>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="icon-btn" id="btn-tts">🔊</button>
+        <button type="button" class="icon-btn" id="btn-live">📹 Эфир</button>
+      </div>
+    </header>
+
+    <div id="welcome">
+      <h1>Чем могу помочь?</h1>
+      <p>Задайте вопрос, покажите обстановку через камеру или начните ролевую игру — я подстроюсь автоматически.</p>
+    </div>
+
+    <div id="chat"></div>
+
+    <div id="preview-bar">
+      <img id="preview-img" src="" alt="Фото">
+      <span style="font-size:13px; color:var(--muted); flex:1;">Фото готово к отправке</span>
+      <button type="button" class="icon-btn" id="btn-clear-img">✕</button>
+    </div>
+
+    <div class="modes">
+      <button type="button" class="chip" id="btn-think">⚛ Рассуждение</button>
+      <button type="button" class="chip active" id="btn-web">🌐 Поиск</button>
+    </div>
+
+    <div class="input-box">
+      <button type="button" class="round-btn" id="btn-cam">📷</button>
+      <input type="file" id="file-input" accept="image/*" capture="environment" style="display:none">
+      <button type="button" class="round-btn" id="btn-mic">🎤</button>
+      <textarea id="prompt" rows="1" placeholder="Напишите или спросите Ярвиса..."></textarea>
+      <button type="button" class="round-btn send-btn" id="btn-send">↑</button>
+    </div>
+  </main>
+
+  <div class="modal" id="settings-modal">
+    <div class="modal-card">
+      <h3>Настройки YARVIS</h3>
+      <label>Адрес сервера (Cloudflare Worker)</label>
+      <input type="text" id="worker-url" placeholder="https://jarvis-brain...workers.dev">
+      <label>Дополнительные инструкции</label>
+      <textarea id="system-prompt" rows="3" placeholder="Например: обращайся ко мне по имени..."></textarea>
+      <div class="modal-actions">
+        <button type="button" class="btn-sec" id="btn-cancel-settings">Отмена</button>
+        <button type="button" class="btn-primary" id="btn-save-settings">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="camera-modal">
+    <div class="modal-card">
+      <h3 id="cam-title">📹 Камера YARVIS</h3>
+      <video id="video-feed" autoplay playsinline></video>
+      <canvas id="snap-canvas" style="display:none;"></canvas>
+      <p style="font-size:13px; color:var(--muted); margin-bottom:12px;">Наведите камеру на объект или обстановку.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn-sec" id="btn-close-cam">Закрыть</button>
+        <button type="button" class="btn-primary" id="btn-snap-cam">Показать Ярвису</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      let chats = JSON.parse(localStorage.getItem("yarvis_chats") || "[]");
+      let currentChatId = null;
+      let modes = { think: false, web: true };
+      let ttsEnabled = true;
+      let pendingImage = null;
+      let cameraStream = null;
+      let isLiveMode = false;
+
+      const ADAPTIVE_SYSTEM = `Ты — YARVIS (Ярвис), продвинутый персональный ИИ-ассистент.
+1. АДАПТИВНЫЙ СТИЛЬ: Автоматически подстраивайся под запрос пользователя без лишних вопросов.
+- Если пользователь начинает ролевую игру (РП), пишет художественную сцену, реплики персонажа или задаёт сюжет — сразу отвечай в богатом литературном стиле, описывая атмосферу, окружение, детали, эмоции и действия персонажей от третьего лица или в рамках сеттинга.
+- Если пользователь задаёт вопросы по математике, физике, инженерии, программированию или анализу данных — отвечай чётко, глубоко, структурированно и с точными расчётами.
+- В обычном разговоре общайся естественно, живо и по существу.`;
+
+      const $ = (id) => document.getElementById(id);
+
+      $("btn-open-side").onclick = () => $("sidebar").classList.add("open");
+      $("btn-close-side").onclick = () => $("sidebar").classList.remove("open");
+      $("btn-new-chat").onclick = () => { createNewChat(); $("sidebar").classList.remove("open"); };
+      $("btn-open-settings").onclick = () => {
+        $("worker-url").value = localStorage.getItem("yarvis_worker") || "";
+        $("system-prompt").value = localStorage.getItem("yarvis_sys") || "";
+        $("settings-modal").style.display = "flex";
+        $("sidebar").classList.remove("open");
+      };
+      $("btn-cancel-settings").onclick = () => $("settings-modal").style.display = "none";
+      $("btn-save-settings").onclick = () => {
+        localStorage.setItem("yarvis_worker", $("worker-url").value.trim());
+        localStorage.setItem("yarvis_sys", $("system-prompt").value.trim());
+        $("settings-modal").style.display = "none";
+      };
+
+      $("btn-tts").onclick = () => {
+        ttsEnabled = !ttsEnabled;
+        $("btn-tts").textContent = ttsEnabled ? "🔊" : "🔇";
+        if (!ttsEnabled && window.speechSynthesis) window.speechSynthesis.cancel();
+      };
+
+      $("btn-think").onclick = () => {
+        modes.think = !modes.think;
+        $("btn-think").classList.toggle("active", modes.think);
+      };
+      $("btn-web").onclick = () => {
+        modes.web = !modes.web;
+        $("btn-web").classList.toggle("active", modes.web);
+      };
+
+      $("btn-cam").onclick = () => openCamera(false);
+      $("btn-live").onclick = () => openCamera(true);
+      $("btn-close-cam").onclick = closeCamera;
+      $("btn-snap-cam").onclick = capturePhoto;
+      $("btn-clear-img").onclick = clearImage;
+
+      $("file-input").onchange = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          pendingImage = reader.result;
+          $("preview-img").src = pendingImage;
+          $("preview-bar").style.display = "flex";
+        };
+        reader.readAsDataURL(file);
+      };
+
+      async function openCamera(live) {
+        isLiveMode = live;
+        $("cam-title").textContent = live ? "📹 Эфир (показать обстановку)" : "📷 Камера YARVIS";
+        $("camera-modal").style.display = "flex";
+        try {
+          cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+          $("video-feed").srcObject = cameraStream;
+        } catch (err) {
+          closeCamera();
+          $("file-input").click();
+        }
+      }
+
+      function closeCamera() {
+        if (cameraStream) {
+          cameraStream.getTracks().forEach(t => t.stop());
+          cameraStream = null;
+        }
+        $("camera-modal").style.display = "none";
+      }
+
+      function capturePhoto() {
+        const video = $("video-feed");
+        const canvas = $("snap-canvas");
+        canvas.width = video.videoWidth || 640;
+        canvas.height = video.videoHeight || 480;
+        canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+        pendingImage = canvas.toDataURL("image/jpeg", 0.75);
+        closeCamera();
+
+        if (isLiveMode) {
+          $("prompt").value = "Посмотри через камеру, что сейчас происходит вокруг, и прокомментируй.";
+          sendMessage();
+        } else {
+          $("preview-img").src = pendingImage;
+          $("preview-bar").style.display = "flex";
+        }
+      }
+
+      function clearImage() {
+        pendingImage = null;
+        $("preview-bar").style.display = "none";
+        $("file-input").value = "";
+      }
+
+      $("btn-mic").onclick = () => {
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec) return alert("Голосовой ввод не поддерживается на этом устройстве");
+        const rec = new SpeechRec();
+        rec.lang = "ru-RU";
+        $("btn-mic").style.background = "var(--danger)";
+        rec.onresult = (e) => {
+          $("prompt").value = e.results[0][0].transcript;
+          sendMessage();
+        };
+        rec.onend = () => { $("btn-mic").style.background = "var(--surface)"; };
+        rec.start();
+      };
+
+      function speak(text) {
+        if (!ttsEnabled || !text.trim() || !window.speechSynthesis) return;
+        const utter = new SpeechSynthesisUtterance(text.replace(/[*#`_]/g, ""));
+        utter.lang = "ru-RU";
+        utter.rate = 1.1;
+        window.speechSynthesis.speak(utter);
+      }
+
+      function createNewChat() {
+        const id = Date.now().toString();
+        chats.unshift({ id, title: "Новый чат", messages: [] });
+        saveChats();
+        loadChat(id);
+      }
+
+      function loadChat(id) {
+        currentChatId = id;
+        renderChatList();
+        const chat = chats.find(c => c.id === id);
+        $("chat").innerHTML = "";
+        if (!chat || chat.messages.length === 0) {
+          $("welcome").style.display = "flex";
+          $("chat").style.display = "none";
+          return;
+        }
+        $("welcome").style.display = "none";
+        $("chat").style.display = "flex";
+        chat.messages.forEach(m => appendBubble(m.role, m.text, m.image));
+      }
+
+      function renderChatList() {
+        const list = $("chat-list");
+        list.innerHTML = "";
+        chats.forEach(c => {
+          const div = document.createElement("div");
+          div.className = "chat-item" + (c.id === currentChatId ? " active" : "");
+          div.textContent = c.title;
+          div.onclick = () => { loadChat(c.id); $("sidebar").classList.remove("open"); };
+          list.appendChild(div);
+        });
+      }
+
+      function saveChats() {
+        localStorage.setItem("yarvis_chats", JSON.stringify(chats));
+      }
+
+      $("btn-send").onclick = sendMessage;
+      $("prompt").addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          sendMessage();
+        }
+      });
+
+      async function sendMessage() {
+        const text = $("prompt").value.trim();
+        const workerUrl = localStorage.getItem("yarvis_worker");
+        if (!text && !pendingImage) return;
+
+        if (!workerUrl) {
+          alert("Укажите адрес Cloudflare Worker в настройках (☰ -> ⚙ Настройки YARVIS)");
+          $("btn-open-settings").click();
+          return;
+        }
+
+        if (window.speechSynthesis) window.speechSynthesis.cancel();
+        $("welcome").style.display = "none";
+        $("chat").style.display = "flex";
+
+        const chat = chats.find(c => c.id === currentChatId);
+        const imgToSend = pendingImage;
+
+        if (chat.messages.length === 0 && text) {
+          chat.title = text.slice(0, 30);
+          renderChatList();
+        }
+
+        chat.messages.push({ role: "user", text, image: imgToSend });
+        appendBubble("user", text, imgToSend);
+        $("prompt").value = "";
+        clearImage();
+
+        const aiBubble = appendBubble("ai", "...");
+        const customSys = localStorage.getItem("yarvis_sys") || "";
+
+        try {
+          const resp = await fetch(workerUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json; charset=utf-8" },
+            body: JSON.stringify({
+              messages: chat.messages.slice(-14),
+              system: ADAPTIVE_SYSTEM + "\n" + customSys,
+              think: modes.think,
+              web: modes.web
+            })
+          });
+
+          const reader = resp.body.getReader();
+          const decoder = new TextDecoder("utf-8");
+          let fullText = "";
+          let spokenBuffer = "";
+          aiBubble.textContent = "";
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            const chunk = decoder.decode(value, { stream: true });
+            fullText += chunk;
+            spokenBuffer += chunk;
+            aiBubble.textContent = fullText;
+            $("chat").scrollTop = $("chat").scrollHeight;
+
+            const match = spokenBuffer.match(/^(.*?[.!?])\s+(.*)$/s);
+            if (match) {
+              speak(match[1]);
+              spokenBuffer = match[2];
+            }
+          }
+
+          if (spokenBuffer.trim()) speak(spokenBuffer);
+          chat.messages.push({ role: "ai", text: fullText });
+          saveChats();
+        } catch (err) {
+          aiBubble.textContent = "Ошибка соединения: " + err.message;
+        }
+      }
+
+      function appendBubble(role, text, image = null) {
+        const div = document.createElement("div");
+        div.className = "msg " + role;
+        if (image) {
+          const img = document.createElement("img");
+          img.src = image;
+          div.appendChild(img);
+        }
+        const span = document.createElement("span");
+        span.textContent = text;
+        div.appendChild(span);
+        $("chat").appendChild(div);
+        $("chat").scrollTop = $("chat").scrollHeight;
+        return span;
+      }
+
+      if (chats.length === 0) createNewChat();
+      else loadChat(chats[0].id);
+    });
+  </script>
+</body>
+</html>
