@@ -135,7 +135,7 @@
 
     <div id="welcome">
       <h1>Чем могу помочь?</h1>
-      <p>Задай любой вопрос, покажи мир через камеру или просто начни ролевую сцену.</p>
+   
     </div>
 
     <div id="chat"></div>
@@ -179,7 +179,8 @@
   </div>
   <script>
     (function() {
-      const DEFAULT_WORKER = "https://workers.dev";
+     const DEFAULT_WORKER = "https://netlify.app";
+
       let chats = [];
       try { chats = JSON.parse(localStorage.getItem("yarvis_chats") || "[]"); } catch (e) { chats = []; }
 
